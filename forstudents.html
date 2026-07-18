@@ -1,0 +1,480 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+    <meta charset="UTF-8">
+    <title>토요일 학교 출입 관리</title>
+    <style>
+        .clock-style{
+            background-color: #333;
+            color:#00ff00;
+            padding: 10px;
+            display: inline-block;
+            font-family: monospace;
+            font-size: 1.2rem;
+            border-radius: 5px;
+            margin-bottom: 15px;
+        }
+    
+        .school-map{
+            width:100%;
+            height:200px;
+            background-color: #8ecae6;
+            position: relative;
+            border-radius: 8px;
+            border: 3px solid #219ebc;
+            overflow: hidden;
+        }
+        .building{
+            position: absolute;
+            bottom: 0;
+            left: 10%;
+            width: 80%;
+            height: 140px;
+            background-color: #ac4e00;
+            border: 3px solid #3d2100;
+            border-bottom: none;
+        }
+        .roof{
+            position: absolute;
+            top:-15px; left:-3px;
+            width: calc(100% + 6px);
+            height:15px;
+            background-color: #fd7a39;
+            border: 3px solid #040404
+        }
+        .windows-grid{
+            display: flex; justify-content: space-around; margin-top: 20px;
+        }
+        .win{
+            width:30px; height: 30px;
+            background-color: #fff; border: 2px solid #023047;
+            transition: background-color 0.3s;
+        }
+        .win.on{background-color: #ffb703;}
+        .door-zone{
+            position: absolute; bottom: 0%; left: 50%;
+            transform: translateX(-50%);
+            width: 120px; height:60px;
+            background-color: #f1faee;
+            border: 2px solid #023047; border-bottom: none;
+            display: flex; align-items: flex-end; justify-content: space-around;
+        }
+        .door{
+            width: 35px; height: 50px;
+            background-color: #a8dadc; border: 2px solid #023047;
+            transform-origin: left;
+            transition: transform 0.8s, background-color 0.8s;
+        }
+        .door.open{
+            transform: rotateY(-80deg);
+            background-color: #457b9d;
+        }
+        
+        .servo-kit { width: 50px; height: 50px; position: relative; }
+        .motor-body{
+            width: 35px; height:25px;
+            background-color: #00b4d8; border: 2px solid #023047;
+            position:absolute; bottom: 0; left: 5px;
+        }
+        .motor-arm {
+            width: 25px; height: 6px;
+            background-color: white; border: 1.5px solid #023047;
+            position: absolute; top: 20px; left: 15px;
+            transform-origin: 3px center;
+            transform: rotate(90deg);
+            transition: transform 0.3s;
+        }
+        .servo-kit.active .motor-arm { transform: rotate(0deg); }
+        
+        .push-btn {
+            width: 20px; height: 12px;
+            background-color: #ff4d4d; border: 1.5px solid #023047;
+            position: absolute; top: 15px; left: 35px; border-radius: 2px 2px 0 0;
+            transition: height 0.1s, top 0.1s;
+        }
+        .servo-kit.active .push-btn { height: 6px; top: 21px; }
+        .log-screen {
+            background-color: #222; color: #00ff00;
+            font-family: monospace; padding: 10px;
+            height: 100px; overflow-y: auto; font-size: 0.85rem;
+            border-radius: 4px;
+        }
+
+        .tab-container { margin-bottom: 20px; }
+        .tab-btn {
+            padding: 10px 20px; font-size: 1rem; cursor: pointer;
+            border: 1px solid #ccc; background-color: #f1f1f1; border-radius: 5px 5px 0 0;
+        }
+        .tab-btn.active { background-color: #528dd0; color: white; border-bottom: 1px solid #528dd0; }
+        .tab-content { display: none; border: 1px solid #ccc; padding: 20px; border-radius: 0 5px 5px 5px; background-color: #fff; }
+        .tab-content.active { display: block; }
+
+        .admin-table { width: 100%; border-collapse: collapse; margin-top: 10px; }
+        .admin-table th, .admin-table td { border: 1px solid #ddd; padding: 8px; text-align: center; }
+        .admin-table th { background-color: #528dd0; color: white; }
+        .admin-table tr:nth-child(even) { background-color: #f9f9f9; }
+
+        .keypad-zone {
+            margin-top: 20px; padding: 15px; border: 1px solid #e63946;
+            border-radius: 5px; background-color: #fff5f5; display: block;
+        }
+        
+        .badge {
+            padding: 2px 6px; border-radius: 3px; font-size: 0.8rem; font-weight: bold;
+        }
+        .badge-stay { background-color: #4ea8de; color: white; }
+        .badge-clear { background-color: #6c757d; color: white; }
+        .badge-penalty { background-color: #e63946; color: white; }
+    </style>
+</head>
+<body>
+
+    <h2>토요일 학교 출입 관리</h2>
+    
+    <div class="tab-container">
+        <button class="tab-btn active" id="btnStudentTab" onclick="switchTab('student')">학생용</button>
+        <button class="tab-btn" id="btnAdminTab" onclick="switchTab('admin')">선생님용</button>
+    </div>
+
+    <div id="studentTab" class="tab-content active">
+        <div class="clock-style">  
+            현재 시각:<span id="clock">00:00:00</span>
+        </div>
+        
+    <div style="border-bottom: 1px dashed #ccc; padding-bottom: 15px;">
+        <h4>[입장 신청][출입가능시간: 8:50~17:00] <span style="font-size: 0.8rem; color:#666;">(테스트 명단 참고)</span></h4>
+        
+        <!-- 💡 아래 두 줄의 input 태그 안에 모바일용 style을 직접 추가했습니다. -->
+        <input type="text" id="myId" inputmode="numeric" placeholder="학번(예: 3401)" style="font-size: 1.1rem; padding: 10px; width: 100%; max-width: 200px; box-sizing: border-box; margin-bottom: 5px;">
+        <input type="text" id="myName" placeholder="이름(예: 학생1)" style="font-size: 1.1rem; padding: 10px; width: 100%; max-width: 200px; box-sizing: border-box; margin-bottom: 5px;">
+        
+        <button onclick="makeCode()" style="padding: 10px 15px;">신청하고 코드 받기</button>
+        <h3 id="result">여기에 코드가 나와요</h3>
+        <button id="btnopen" onclick="accessButton()" style="background-color: #e63946; color: white; padding: 10px 15px;" disabled>문 열기 요청 전송</button>
+    </div>
+        <div class="test-menu-zone" style="margin-top: 15px;">
+            <span style="font-size: 0.8rem; font-weight: bold; color: #555; display:block; margin-bottom: 5px;">테스트용 학생 명단 (이 중 하나 입력하면 됨 또는 학번 클릭하면 자동 입력됨.)</span>
+            <table class="test-list-table">
+                <thead>
+                    <tr>
+                        <th>학번</th><th>이름</th><th>학번</th><th>이름</th><th>학번</th><th>이름</th><th>학번</th><th>이름</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    <tr>
+                        <td onclick="quickInput('3401','학생1')">3401</td><td>학생1</td>
+                        <td onclick="quickInput('3402','학생2')">3402</td><td>학생2</td>
+                        <td onclick="quickInput('3403','학생3')">3403</td><td>학생3</td>
+                        <td onclick="quickInput('3404','학생4')">3404</td><td>학생4</td>
+                    </tr>
+                    <tr>
+                        <td onclick="quickInput('3405','학생5')">3405</td><td>학생5</td>
+                        <td onclick="quickInput('3406','학생6')">3406</td><td>학생6</td>
+                        <td onclick="quickInput('3407','학생7')">3407</td><td>학생7</td>
+                        <td onclick="quickInput('3408','학생8')">3408</td><td>학생8</td>
+                    </tr>
+                    <tr>
+                        <td onclick="quickInput('3409','학생9')">3409</td><td>학생9</td>
+                        <td onclick="quickInput('3410','학생10')">3410</td><td>학생10</td>
+                        <td onclick="quickInput('3411','학생11')">3411</td><td>학생11</td>
+                        <td onclick="quickInput('3412','학생12')">3412</td><td>학생12</td>
+                    </tr>
+                    <tr>
+                        <td onclick="quickInput('3413','학생13')">3413</td><td>학생13</td>
+                        <td onclick="quickInput('3414','학생14')">3414</td><td>학생14</td>
+                        <td onclick="quickInput('3415','학생15')">3415</td><td>학생15</td>
+                        <td onclick="quickInput('3416','학생16')">3416</td><td>학생16</td>
+                    </tr>
+                    <tr>
+                        <td onclick="quickInput('3417','학생17')">3417</td><td>학생17</td>
+                        <td onclick="quickInput('3418','학생18')">3418</td><td>학생18</td>
+                        <td onclick="quickInput('3419','학생19')">3419</td><td>학생19</td>
+                        <td onclick="quickInput('3420','학생20')">3420</td><td>학생20</td>
+                    </tr>
+                    <tr>
+                        <td onclick="quickInput('3421','학생21')">3421</td><td>학생21</td>
+                        <td onclick="quickInput('3422','학생22')">3422</td><td>학생22</td>
+                        <td onclick="quickInput('3423','학생23')">3423</td><td>학생23</td>
+                        <td onclick="quickInput('3424','학생24')">3424</td><td>학생24</td>
+                    </tr>
+                    <tr>
+                        <td onclick="quickInput('3425','학생25')">3425</td><td>학생25</td>
+                        <td onclick="quickInput('3426','학생26')">3426</td><td>학생26</td>
+                        <td onclick="quickInput('3427','학생27')">3427</td><td>학생27</td>
+                        <td onclick="quickInput('3428','학생28')">3428</td><td>학생28</td>
+                    </tr>
+                </tbody>
+            </table>
+        </div>
+
+        <!-- 💡 [수정] 퇴실 입력창을 완전히 학생용 탭 내부로 이동시켰습니다 -->
+        <div class="keypad-zone">
+            <h4>[퇴실 시] 나갈 때 코드를 입력하세요</h4>
+            <input type="text" id="exitCodeInput" placeholder="코드 입력" maxlength="4" style="font-size: 1.1rem; padding: 5px; width: 120px; text-align: center;">
+            <button onclick="exitButton()" style="background-color: #2a9d8f; color: white; padding: 6px 12px; border: none; border-radius: 3px; cursor: pointer;">퇴실 확인</button>
+        </div>
+    </div>
+
+    <!-- ==================== 🧑‍🏫 선생님용 화면 구역 ==================== -->
+    <div id="adminTab" class="tab-content">
+        <div class="box" style="border-color: #528dd0; margin-top: 0;">
+            <h3>토요일 출입 학생 누적 기록</h3>
+            <table class="admin-table">
+                <thead>
+                    <tr>
+                        <th>학번</th>
+                        <th>이름</th>
+                        <th>인증 코드</th>
+                        <th>입장 시간</th>
+                        <th>퇴실 시간</th>
+                        <th>현재 상태</th>
+                        <th>관리조치</th>
+                    </tr>
+                </thead>
+                <tbody id="adminTableBody">
+                </tbody>
+            </table>
+        </div>
+    </div>
+
+    <!-- 공통 시뮬레이션 구역 -->
+    <div class="box">
+        <h3>학교 정문(시뮬레이션용)</h3>
+        <div class="school-map">
+            <div class="building">
+                <div class="roof"></div>
+                <div class="school-name-plate" style="color: white; text-align: center; font-size: 0.85rem; padding-top: 5px;">충북대학교사범대학부설고등학교</div>
+                <div class="windows-grid">
+                    <div class="win" id="w1"></div>
+                    <div class="win" id="w2"></div>
+                    <div class="win" id="w3"></div>
+                </div>
+                
+                <div class="door-zone">
+                    <div class="door" id="mainDoor"></div>
+                    <div class="servo-kit" id="servoModule">
+                        <div class="push-btn"></div>
+                        <div class="motor-body"></div>
+                        <div class="motor-arm"></div>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+    
+    <div class="box">
+        <h3>시리얼 모니터(관리자용)</h3>
+        <div class="log-screen" id="logScreen">
+            [SYSTEM]대기 중!!
+        </div>
+    </div>
+    
+    <script>
+        const studentDB = {};
+        for(let i = 3401; i <= 3428; i++) {
+            studentDB[String(i)] = "학생" + (i - 3400); 
+        }
+
+        const penaltyList = {};    // 5시 마감 시간 후 미퇴실자 블랙리스트
+        let activeCodes = {};      // 현재 건물 안에 활성화된 일회용 코드 저장소
+        let currentSession = { id: "", name: "", code: "", isUsed: false };
+        
+        // 💡 테스트용 목록 퀵 입력 함수 누락방지 추가
+        function quickInput(id, name) {
+            document.getElementById('myId').value = id;
+            document.getElementById('myName').value = name;
+        }
+
+        function switchTab(tabName) {
+            document.getElementById('studentTab').classList.remove('active');
+            document.getElementById('adminTab').classList.remove('active');
+            document.getElementById('btnStudentTab').classList.remove('active');
+            document.getElementById('btnAdminTab').classList.remove('active');
+
+            if(tabName === 'student') {
+                document.getElementById('studentTab').classList.add('active');
+                document.getElementById('btnStudentTab').classList.add('active');
+            } else {
+                document.getElementById('adminTab').classList.add('active');
+                document.getElementById('btnAdminTab').classList.add('active');
+            }
+        }
+        
+        function goClock() {
+            const now = new Date();
+            const hours = now.getHours();
+            const minutes = now.getMinutes();
+            const seconds = now.getSeconds();
+            
+            document.getElementById("clock").innerText = 
+                `${String(hours).padStart(2, '0')}:${String(minutes).padStart(2, '0')}:${String(seconds).padStart(2, '0')}`;
+
+        }
+        goClock();
+        setInterval(goClock, 1000);
+
+        function checkFiveOclockPenalty() {
+            addLog(`17:00 마감 시각 도달. 미퇴실자 패널티 실행.`);
+            for (let code in activeCodes) {
+                const student = activeCodes[code];
+                penaltyList[student.id] = true; 
+                
+                const targetRow = document.getElementById(`row_${code}`);
+                if (targetRow) {
+                    targetRow.querySelector('.status').innerHTML = "<span class='badge badge-penalty'>❌ 미퇴실 차단</span>";
+                }
+                addLog(`미퇴실 패널티 부여 -> ${student.name}(${student.id})`);
+            }
+        }
+        
+        function addLog(text) {
+            const consoleBox = document.getElementById('logScreen');
+            const timeStr = new Date().toTimeString().split(' ')[0];
+            consoleBox.innerHTML += `<div>[${timeStr}] ${text}</div>`;
+            consoleBox.scrollTop = consoleBox.scrollHeight;
+        }
+        
+        function makeCode(){
+            const inputId = document.getElementById("myId").value.trim();
+            const inputName = document.getElementById("myName").value.trim();
+            
+            if(inputId == "" || inputName == ""){
+                alert("학번과 이름을 모두 입력해주세요!");
+                return; 
+            } 
+
+            if (!studentDB[inputId] || studentDB[inputId] !== inputName) {
+                alert("등록되지 않은 정보이거나 학번과 이름이 일치하지 않습니다.");
+                return;
+            }
+
+            if (penaltyList[inputId] === true) {
+                alert("지난번 17:00까지 퇴실하지 않아 차단되었습니다. 교무실에 해제를 요청하세요.");
+                return;
+            }
+            for (let activeCode in activeCodes) {
+                if (activeCodes[activeCode].id === inputId) {
+                    alert("이미 입장한 상태입니다. 퇴실 확인을 먼저 하세요.");
+                    return;
+                }
+            }
+            const code = String(Math.floor(1000 + Math.random() * 9000)); 
+            currentSession = { id: inputId, name: inputName, code: code, isUsed: false };
+            
+            document.getElementById("result").innerText = `${inputName}(${inputId})님의 신규 인증 코드: ${code}`;
+            document.getElementById('btnopen').disabled = false; 
+            addLog(`[코드발급] ${inputId} ${inputName} -> 일회용 코드 [${code}]`);
+        }
+        
+        function accessButton() {
+            if (currentSession.isUsed === true) {
+                alert("이미 사용 완료 및 퇴실 처리된 만료된 코드입니다. '신청하고 코드 받기'를 눌러 새로 발급 받으세요.");
+                document.getElementById('btnopen').disabled = true;
+                return;
+            }
+
+            document.getElementById('btnopen').disabled = true;
+            addLog(`코드 [${currentSession.code}] 전송...`);
+
+            const servoModule = document.getElementById('servoModule');
+            const mainDoor = document.getElementById('mainDoor');
+
+            setTimeout(() => { servoModule.classList.add('active'); }, 500);
+
+            setTimeout(() => {
+                mainDoor.classList.add('open');
+                addLog(`${currentSession.name} 문 열림 (입장)`);
+
+                activeCodes[currentSession.code] = { id: currentSession.id, name: currentSession.name };
+
+                const tableBody = document.getElementById('adminTableBody');
+                const timeStr = new Date().toTimeString().split(' ')[0];
+                
+                const newRow = `
+                    <tr id="row_${currentSession.code}">
+                        <td>${currentSession.id}</td>
+                        <td>${currentSession.name}</td>
+                        <td style="font-weight:bold; color:#528dd0;">${currentSession.code}</td>
+                        <td>${timeStr}</td>
+                        <td class="exit-time">-</td>
+                        <td class="status"><span class="badge badge-stay">들어옴</span></td>
+                        <td><button onclick="clearPenalty('${currentSession.id}', '${currentSession.code}')" style="font-size:0.8rem; cursor:pointer;">패널티해제</button></td>
+                    </tr>
+                `;
+                tableBody.insertAdjacentHTML('afterbegin', newRow); 
+            }, 1200);
+
+            setTimeout(() => {
+                servoModule.classList.remove('active');
+                mainDoor.classList.remove('open');
+                document.getElementById('btnopen').disabled = false;
+                addLog(`출입문 다시 잠김`);
+            }, 4500);
+        }
+
+        function exitButton() {
+            const inputCode = document.getElementById('exitCodeInput').value.trim();
+            
+            if(!activeCodes[inputCode]) {
+                alert("유효하지 않거나 이미 폐기 완료된 퇴실 코드입니다.");
+                addLog(`[퇴실실패] 유효하지 않은 코드 입력 -> [${inputCode}]`);
+                return;
+            }
+
+            const studentInfo = activeCodes[inputCode];
+            addLog(`[퇴실인증] ${studentInfo.name}(${studentInfo.id}) 코드 확인 완료.`);
+            
+            document.getElementById("result").innerText = "여기에 코드가 나와요";
+
+            if (currentSession.code === inputCode) {
+                currentSession.isUsed = true;
+            }
+
+            delete activeCodes[inputCode]; 
+            addLog(`코드 [${inputCode}] 소멸. 재사용 불가능.`);
+
+            const servoModule = document.getElementById('servoModule');
+            const mainDoor = document.getElementById('mainDoor');
+
+            setTimeout(() => { servoModule.classList.add('active'); }, 500);
+
+            setTimeout(() => {
+                mainDoor.classList.add('open');
+                addLog(`${studentInfo.name}문 열림(퇴실)`);
+
+                const targetRow = document.getElementById(`row_${inputCode}`);
+                if(targetRow) {
+                    const timeStr = new Date().toTimeString().split(' ')[0];
+                    targetRow.querySelector('.exit-time').innerText = timeStr;
+                    targetRow.querySelector('.status').innerHTML = "<span class='badge badge-clear'>나감</span>";
+                }
+                
+                document.getElementById('exitCodeInput').value = "";
+            }, 1200);
+
+            setTimeout(() => {
+                servoModule.classList.remove('active');
+                mainDoor.classList.remove('open');
+                addLog(`출입문 닫힘 (퇴실 절차 종료)`);
+            }, 4500);
+        }
+
+        function clearPenalty(studentId, code) {
+            if (penaltyList[studentId] !== true) {
+                alert("해당 학생은 정상 퇴실했거나 아직 패널티 대상(5시 이후 미퇴실자)이 아닙니다.");
+                return;
+            }
+            
+            delete penaltyList[studentId];
+            if(activeCodes[code]) delete activeCodes[code];
+            
+            const targetRow = document.getElementById(`row_${code}`);
+            if(targetRow) {
+                targetRow.querySelector('.status').innerHTML = "<span class='badge' style='background-color:orange; color:white;'>🛠️ 교사 수동 해제</span>";
+            }
+            alert(`${studentId}번 학생의 5시 미퇴실 차단 처리가 정상적으로 강제 해제되었습니다.`);
+            addLog(`5시 미퇴실자 ${studentId}번 학생 수동 패널티 구제 처리 완료.`);
+        }
+    </script>
+</body>
+</html>
